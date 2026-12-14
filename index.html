@@ -267,6 +267,61 @@ body.stats-mode #toast{top:calc(118px + env(safe-area-inset-top));bottom:auto}
   .act.pbtn{min-height:68px}
   .act.big{min-height:96px}
 }
+
+/* v-0.5: split screen, home left / guest right */
+.st-top .qsel{flex:1}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;align-items:start}
+.side{background:var(--surface);border:1px solid var(--line);border-top:5px solid var(--accent);border-radius:var(--radius);padding:10px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--shadow);min-width:0}
+.side.guest{border-top-color:#d97706}
+.side-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sh-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.sh-score{display:flex;flex-direction:column;align-items:flex-end;line-height:1;flex:none}
+.sh-score .pts{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums}
+.sh-score .tf{font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap}
+.sh-score .tf.pen{color:var(--bad);font-weight:700}
+.lbl{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.hint{font-size:13px;color:var(--muted);padding:4px 0}
+.g5{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.chip5{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 2px;border:2px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);cursor:pointer;min-width:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+.chip5 .cn{font-size:20px;font-weight:800;color:var(--accent);line-height:1.1}
+.side.guest .chip5 .cn{color:#b45309}
+.chip5 .cnm{font-size:11px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip5 .cst{font-size:10px;color:var(--muted);white-space:nowrap}
+.chip5.on{border-color:var(--accent);background:var(--accent-soft)}
+.chip5.out{opacity:.5}
+.chip5:disabled{cursor:default}
+.g5.bench .chip5{background:var(--surface-2)}
+.sacts{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.sacts .act{min-height:58px;font-size:15px}
+.side .flow{padding:8px;gap:8px}
+.side .flow-head{font-size:15px}
+.club-logo{object-fit:contain;flex:none;border-radius:8px}
+.top .club-logo{background:#fff;padding:2px}
+@media (max-width:760px){
+  .duo{gap:6px;margin-top:8px}
+  .side{padding:6px;gap:6px;border-radius:10px}
+  .sh-name{font-size:12px}
+  .sh-name .badge{display:none}
+  .sh-score .pts{font-size:24px}
+  .sh-score .tf{font-size:10px}
+  .lbl{font-size:10px}
+  .hint{font-size:11px}
+  .g5{grid-template-columns:repeat(3,1fr);gap:4px}
+  .chip5{padding:4px 1px;border-radius:8px}
+  .chip5 .cn{font-size:17px}
+  .chip5 .cnm{display:none}
+  .sacts{grid-template-columns:repeat(2,1fr);gap:4px}
+  .sacts .act{min-height:44px;font-size:13px;border-radius:8px}
+  .side .pgrid{grid-template-columns:repeat(3,1fr);gap:4px}
+  .side .act.pbtn{min-height:50px;border-radius:8px}
+  .side .act.pbtn .pn{font-size:19px}
+  .side .act.pbtn small{font-size:9px}
+  .side .acts.two{grid-template-columns:1fr;gap:4px}
+  .side .act.big{min-height:60px;font-size:15px}
+  .side .flow{padding:6px;border-radius:10px}
+  .side .flow-head{font-size:12px}
+  .side .btn.sm{padding:4px 8px;min-height:28px;font-size:12px}
+}
 </style>
 </head>
 <body>
@@ -285,7 +340,7 @@ import { getFirestore, doc, collection, getDoc, setDoc, updateDoc, onSnapshot, w
 /* =========================================================
    CONFIG
    ========================================================= */
-const VERSION = "v-0.4";
+const VERSION = "v-0.5";
 const firebaseConfig = {
   apiKey: "AIzaSyCHXUL5qlZZ_me6S8oGzMMHqcBs0cV43eY",
   authDomain: "bbapp-6b10e.firebaseapp.com",
@@ -313,7 +368,7 @@ const S = {
   seasons: [], teams: [], members: [], users: [], invites: [], logs: [], failedLists: [],
   events: [], venues: [], absences: [], attendance: {}, eventLog: [], calTeam: "mine", calView: "upcoming", eventId: null,
   announcements: [],
-  statsId: null, stats: null, statsLoaded: true, statsPending: false, statFlow: null, subOut: null, showBench: false,
+  statsId: null, stats: null, statsLoaded: true, statsPending: false, statFlow: null, subOut: null, benchOpen: {},
   tab: "home", teamId: null, seasonFilter: null, memberSearch: "", memberScope: "mine", roleFilter: "all",
   authMode: "login", joinInvite: null, showOldInvites: false,
   pendingInvite: normCode(new URLSearchParams(location.search).get("invite") || ""),
@@ -586,6 +641,7 @@ function render() {
 }
 function renderNow() {
   document.title = appName();
+  syncIcons();
   const root = $("#app");
   const active = document.activeElement;
   const focusId = active && active.id && root.contains(active) ? active.id : null;
@@ -628,7 +684,25 @@ const ICONS = {
   admin: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`
 };
 const footer = () => `<div class="foot">${esc(appName())} ${VERSION}</div>`;
-const authBrand = (sub) => `<div class="auth-brand">${BALL(56)}<div class="app">${esc(appName())}</div><div class="muted">${esc(sub || clubName())}</div></div>`;
+const clubLogo = (size, onBlue = false) => (S.settings?.logo
+  ? `<img src="${esc(S.settings.logo)}" alt="" width="${size}" height="${size}" class="club-logo" style="width:${size}px;height:${size}px">`
+  : BALL(size, onBlue));
+// browser tab + phone home-screen icon follow the club logo
+let iconSrc = null;
+function syncIcons() {
+  const src = S.settings?.logo || "";
+  if (src === iconSrc) return;
+  iconSrc = src;
+  const set = (rel) => {
+    let l = document.querySelector(`link[rel="${rel}"]`);
+    if (!src) { if (rel === "apple-touch-icon" && l) l.remove(); return; }
+    if (!l) { l = document.createElement("link"); l.rel = rel; document.head.appendChild(l); }
+    l.href = src;
+  };
+  if (src) set("icon");
+  set("apple-touch-icon");
+}
+const authBrand = (sub) => `<div class="auth-brand">${clubLogo(56)}<div class="app">${esc(appName())}</div><div class="muted">${esc(sub || clubName())}</div></div>`;
 
 /* ---------- pre-app screens ---------- */
 function viewDbError() {
@@ -717,7 +791,7 @@ function viewShell() {
   const views = { home: viewHome, news: viewNews, calendar: viewCalendar, teams: viewTeams, members: viewMembers, admin: viewAdmin };
   return `
   <header class="top"><div class="wrap">
-    <div class="brand">${BALL(34, true)}<div class="names"><div class="app">${esc(appName())}</div><div class="club">${esc(clubName())}</div></div></div>
+    <div class="brand">${clubLogo(34, true)}<div class="names"><div class="app">${esc(appName())}</div><div class="club">${esc(clubName())}</div></div></div>
     <button class="avatar" data-act="profile" aria-label="Profile">${esc(initials(S.me.name))}</button>
   </div></header>
   <main><div class="wrap">${rulesBanner()}${views[S.tab]()}${footer()}</div></main>
@@ -1172,21 +1246,44 @@ function coachAddModal(tid) {
   });
 }
 
+// club logo: stored in settings/app as a small PNG (max 256 px), no extra storage needed
+async function imageToDataURL(file, max = 256) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("Could not read that image. Use a PNG or JPG.")); i.src = url; });
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+    const cv = document.createElement("canvas");
+    cv.width = w; cv.height = h;
+    cv.getContext("2d").drawImage(img, 0, 0, w, h);
+    return cv.toDataURL("image/png");
+  } finally { URL.revokeObjectURL(url); }
+}
 function settingsModal() {
+  const logo = S.settings?.logo || "";
   openModal({
     title: "Club settings",
     body: `<label class="f">Club name<input type="text" name="clubName" value="${esc(clubName())}" required></label>
       <label class="f">App name<input type="text" name="appName" value="${esc(appName())}" required></label>
-      <p class="small muted" style="margin:0">Shown in the header, login screen and browser tab.</p>`,
+      <div class="f" style="font-size:13px;color:var(--muted);font-weight:600">Club logo</div>
+      <div class="row">${logo ? `<img src="${esc(logo)}" alt="" width="56" height="56" class="club-logo">` : BALL(56)}
+        <label class="btn sm" style="cursor:pointer">${logo ? "Change logo" : "Upload logo"}<input type="file" name="logoFile" id="logo-file" accept="image/png,image/jpeg,image/webp" hidden></label>
+        <span class="small muted" id="logo-picked"></span></div>
+      ${logo ? `<label class="check"><input type="checkbox" name="removeLogo"> Remove logo (show the ball again)</label>` : ""}
+      <p class="small muted" style="margin:0">Shown in the header, login screen, browser tab and the phone's home-screen icon. A square PNG works best.</p>`,
     onSubmit: async (d) => {
       if (!d.clubName?.trim() || !d.appName?.trim()) throw new Error("Both names are required.");
+      const data = { clubName: d.clubName.trim(), appName: d.appName.trim(), updatedAt: serverTimestamp() };
+      if (d.removeLogo) data.logo = "";
+      else if (d.logoFile && d.logoFile.size) data.logo = await imageToDataURL(d.logoFile);
       const batch = writeBatch(db);
-      batch.update(doc(db, "settings", "app"), { clubName: d.clubName.trim(), appName: d.appName.trim(), updatedAt: serverTimestamp() });
-      log(batch, "Changed club settings", { label: `${d.clubName.trim()} / ${d.appName.trim()}` });
+      batch.update(doc(db, "settings", "app"), data);
+      log(batch, "Changed club settings", { label: `${data.clubName} / ${data.appName}${"logo" in data ? (data.logo ? " · new logo" : " · logo removed") : ""}` });
       await batch.commit();
       toast("Settings saved");
     }
   });
+  $("#logo-file")?.addEventListener("change", (ev) => { const f = ev.target.files?.[0]; const el = $("#logo-picked"); if (el) el.textContent = f ? f.name : ""; });
 }
 
 function inviteNewModal(type, memberId) {
@@ -2393,34 +2490,45 @@ function syncStatsSub() {
     });
 }
 
+function blankStat() { return { pts: 0, P2M: 0, P2A: 0, P3M: 0, P3A: 0, FTM: 0, FTA: 0, OREB: 0, DREB: 0, AST: 0, STL: 0, BLK: 0, TOV: 0, PF: 0 }; }
+function applyStat(s, t) {
+  if (t === "P2M") { s.P2M++; s.P2A++; }
+  else if (t === "P2X") s.P2A++;
+  else if (t === "P3M") { s.P3M++; s.P3A++; }
+  else if (t === "P3X") s.P3A++;
+  else if (t === "FTM") { s.FTM++; s.FTA++; }
+  else if (t === "FTX") s.FTA++;
+  else if (t in s) s[t]++;
+  s.pts += STAT_TYPES[t]?.pts || 0;
+}
+// p = our players by member id, op = opponent players by jersey number ("team" = no number)
 function computeStats(st) {
   const log = [...(st.log || [])].sort((a, b) => a.at - b.at);
-  const p = {}, q = {};
+  const p = {}, op = {}, q = {};
   let us = 0, opp = 0;
   const row = (n) => (q[n] ||= { us: 0, opp: 0, usF: 0, oppF: 0 });
-  const blank = () => ({ pts: 0, P2M: 0, P2A: 0, P3M: 0, P3A: 0, FTM: 0, FTA: 0, OREB: 0, DREB: 0, AST: 0, STL: 0, BLK: 0, TOV: 0, PF: 0 });
   log.forEach((x) => {
     const r = row(x.q);
-    if (x.side === "opp") {
+    if (x.side === "opp" && OPP_TYPES[x.t]) { // older team-only opponent actions
       const t = OPP_TYPES[x.t];
-      if (!t) return;
       if (t.pts) { opp += t.pts; r.opp += t.pts; } else r.oppF++;
       return;
     }
     const t = STAT_TYPES[x.t];
-    if (!t || !x.mid) return;
-    const s = (p[x.mid] ||= blank());
-    if (x.t === "P2M") { s.P2M++; s.P2A++; }
-    else if (x.t === "P2X") s.P2A++;
-    else if (x.t === "P3M") { s.P3M++; s.P3A++; }
-    else if (x.t === "P3X") s.P3A++;
-    else if (x.t === "FTM") { s.FTM++; s.FTA++; }
-    else if (x.t === "FTX") s.FTA++;
-    else s[x.t]++;
-    if (t.pts) { s.pts += t.pts; us += t.pts; r.us += t.pts; }
-    if (x.t === "PF") r.usF++;
+    if (!t) return;
+    const pts = t.pts || 0;
+    if (x.side === "opp") {
+      applyStat((op[x.num || "team"] ||= blankStat()), x.t);
+      opp += pts; r.opp += pts;
+      if (x.t === "PF") r.oppF++;
+    } else {
+      if (!x.mid) return;
+      applyStat((p[x.mid] ||= blankStat()), x.t);
+      us += pts; r.us += pts;
+      if (x.t === "PF") r.usF++;
+    }
   });
-  return { p, q, us, opp, log, blank };
+  return { p, op, q, us, opp, log, blank: blankStat };
 }
 // FIBA: team fouls count per quarter; overtimes count together with Q4
 function teamFouls(c, side, cur) {
@@ -2432,11 +2540,33 @@ function teamFouls(c, side, cur) {
   return n;
 }
 const byJersey = (a, b) => Number(hasNum(a.number) ? a.number : 999) - Number(hasNum(b.number) ? b.number : 999) || fullName(a).localeCompare(fullName(b));
-function statPlayers(st) { return (st.playerIds || []).map(memberById).filter(Boolean).sort(byJersey); }
+// our selectable players = the game's call-up (draft or published); without a call-up, the team roster saved at start
+function statPlayers(st, e) {
+  const ids = e && (e.callUpIds || []).length ? e.callUpIds : (st.playerIds || []);
+  return ids.map(memberById).filter(Boolean).sort(byJersey);
+}
 function defaultStatPlayers(e) { return [...((e.callUpIds || []).length ? e.callUpIds : rosterOf(e.teamId).map((m) => m.id))]; }
+const numSort = (a, b) => (a === "team") - (b === "team") || Number(a) - Number(b) || String(a).localeCompare(String(b));
+const oppNums = (st) => [...(st.oppNumbers || [])].sort(numSort);
+const ourName = (e) => teamById(e.teamId)?.name || clubName();
+const oppName = (e) => e.opponent || "Opponent";
+const weAreHome = (e) => e.homeAway !== "away";
 
+function playerTable(title, rows) {
+  const tot = blankStat();
+  rows.forEach((r) => Object.keys(tot).forEach((k) => (tot[k] += r.s[k])));
+  const pct = (m, a) => (a ? `${Math.round((m / a) * 100)}%` : "–");
+  const cells = (s) => `<td><b>${s.pts}</b></td><td>${s.P2M}/${s.P2A}</td><td>${s.P3M}/${s.P3A}</td><td>${s.FTM}/${s.FTA}</td>
+    <td>${s.OREB}</td><td>${s.DREB}</td><td>${s.OREB + s.DREB}</td><td>${s.AST}</td><td>${s.STL}</td><td>${s.BLK}</td><td>${s.TOV}</td><td>${s.PF}</td>`;
+  return `<div class="section-title" style="margin:12px 2px 6px">${esc(title)}</div>
+  <div class="box-wrap"><table class="box">
+    <tr><th>#</th><th class="l">Player</th><th>PTS</th><th>2P</th><th>3P</th><th>FT</th><th>OR</th><th>DR</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>PF</th></tr>
+    ${rows.map((r) => `<tr><td>${esc(r.n)}</td><td class="l">${esc(r.name)}</td>${cells(r.s)}</tr>`).join("")}
+    <tr class="tot"><td></td><td class="l">Total</td>${cells(tot)}</tr>
+    <tr class="pct"><td></td><td class="l">Percent</td><td></td><td>${pct(tot.P2M, tot.P2A)}</td><td>${pct(tot.P3M, tot.P3A)}</td><td>${pct(tot.FTM, tot.FTA)}</td><td colspan="8"></td></tr>
+  </table></div>`;
+}
 function boxScoreHTML(e, st, c) {
-  const us = teamById(e.teamId)?.name || clubName();
   const maxQ = Math.max(4, st.q || 1, ...Object.keys(c.q).map(Number));
   const qs = Array.from({ length: maxQ }, (_, i) => i + 1);
   let html = "";
@@ -2446,22 +2576,17 @@ function boxScoreHTML(e, st, c) {
       ? `<div class="notice ok" style="margin-bottom:10px">Stats match the official result <b>${esc(e.scoreFor)}–${esc(e.scoreAgainst)}</b>.</div>`
       : `<div class="notice bad" style="margin-bottom:10px">Stats total <b>${c.us}–${c.opp}</b> doesn't match the official result <b>${esc(e.scoreFor)}–${esc(e.scoreAgainst)}</b> (MVP). Check the actions log.</div>`;
   }
+  const qRow = (side) => `<tr><td class="l">${esc(side === "us" ? ourName(e) : oppName(e))}</td>${qs.map((n) => `<td>${c.q[n]?.[side] || 0}</td>`).join("")}<td><b>${side === "us" ? c.us : c.opp}</b></td></tr>`;
+  const order = weAreHome(e) ? ["us", "opp"] : ["opp", "us"];
   html += `<div class="box-wrap"><table class="box"><tr><th class="l">Team</th>${qs.map((n) => `<th>${qLabel(n)}</th>`).join("")}<th>Total</th></tr>
-    <tr><td class="l">${esc(us)}</td>${qs.map((n) => `<td>${c.q[n]?.us || 0}</td>`).join("")}<td><b>${c.us}</b></td></tr>
-    <tr><td class="l">${esc(e.opponent || "Opponent")}</td>${qs.map((n) => `<td>${c.q[n]?.opp || 0}</td>`).join("")}<td><b>${c.opp}</b></td></tr></table></div>`;
-  const ids = [...new Set([...(st.playerIds || []), ...Object.keys(c.p)])];
-  const players = ids.map(memberById).filter(Boolean).sort(byJersey);
-  const tot = c.blank();
-  players.forEach((m) => { const s = c.p[m.id]; if (s) Object.keys(tot).forEach((k) => (tot[k] += s[k])); });
-  const pct = (m, a) => (a ? `${Math.round((m / a) * 100)}%` : "–");
-  const cells = (s) => `<td><b>${s.pts}</b></td><td>${s.P2M}/${s.P2A}</td><td>${s.P3M}/${s.P3A}</td><td>${s.FTM}/${s.FTA}</td>
-    <td>${s.OREB}</td><td>${s.DREB}</td><td>${s.OREB + s.DREB}</td><td>${s.AST}</td><td>${s.STL}</td><td>${s.BLK}</td><td>${s.TOV}</td><td>${s.PF}</td>`;
-  html += `<div class="box-wrap" style="margin-top:10px"><table class="box">
-    <tr><th>#</th><th class="l">Player</th><th>PTS</th><th>2P</th><th>3P</th><th>FT</th><th>OR</th><th>DR</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>PF</th></tr>
-    ${players.map((m) => `<tr><td>${esc(hasNum(m.number) ? m.number : "–")}</td><td class="l">${esc(fullName(m))}</td>${cells(c.p[m.id] || c.blank())}</tr>`).join("")}
-    <tr class="tot"><td></td><td class="l">Total</td>${cells(tot)}</tr>
-    <tr class="pct"><td></td><td class="l">Percent</td><td></td><td>${pct(tot.P2M, tot.P2A)}</td><td>${pct(tot.P3M, tot.P3A)}</td><td>${pct(tot.FTM, tot.FTA)}</td><td colspan="8"></td></tr>
-  </table></div>`;
+    ${order.map(qRow).join("")}</table></div>`;
+  const ourIds = [...new Set([...statPlayers(st, e).map((m) => m.id), ...Object.keys(c.p)])];
+  const ourRows = ourIds.map(memberById).filter(Boolean).sort(byJersey)
+    .map((m) => ({ n: hasNum(m.number) ? m.number : "–", name: fullName(m), s: c.p[m.id] || blankStat() }));
+  const oppKeys = [...new Set([...oppNums(st), ...Object.keys(c.op)])].sort(numSort);
+  const oppRows = oppKeys.map((k) => ({ n: k === "team" ? "–" : k, name: k === "team" ? "No number" : `#${k}`, s: c.op[k] || blankStat() }));
+  const tables = { us: playerTable(ourName(e), ourRows), opp: playerTable(oppName(e), oppRows) };
+  html += order.map((s) => tables[s]).join("");
   return html;
 }
 
@@ -2471,96 +2596,106 @@ function statsSection(e, manage) {
   const badge = st ? (st.status === "final" ? `<span class="badge ok">Final</span>` : `<span class="badge warn">Live</span>`) : "";
   let html = `<div class="section-title spread"><span>Game stats ${badge}</span>${manage ? `<button class="btn primary sm" data-act="stats-open" data-id="${e.id}">${st ? "Open stats" : "Start stats"}</button>` : ""}</div>`;
   if (!S.statsLoaded) return html + `<div class="card empty">Loading…</div>`;
-  if (!st) return html + `<div class="card empty">No stats recorded yet. Use a tablet courtside and tap <b>Start stats</b>.</div>`;
+  if (!st) return html + `<div class="card empty">No stats recorded yet. Tap <b>Start stats</b> courtside.</div>`;
   return html + boxScoreHTML(e, st, computeStats(st));
 }
 
 function statLogItem(e, x, final) {
   let who, what;
-  if (x.side === "opp") { who = e.opponent || "Opponent"; what = OPP_TYPES[x.t]?.pts ? `+${OPP_TYPES[x.t].pts} (${OPP_TYPES[x.t].s})` : "team foul"; }
+  if (x.side === "opp" && OPP_TYPES[x.t]) { who = oppName(e); what = OPP_TYPES[x.t].pts ? `+${OPP_TYPES[x.t].pts}` : "team foul"; }
+  else if (x.side === "opp") { who = `${oppName(e)} ${x.num ? `#${x.num}` : "(no number)"}`; what = STAT_TYPES[x.t] ? `${STAT_TYPES[x.t].l} ${STAT_TYPES[x.t].s}` : x.t; }
   else { const m = memberById(x.mid); who = m ? `#${jersey(m)} ${fullName(m)}` : "?"; what = STAT_TYPES[x.t] ? `${STAT_TYPES[x.t].l} ${STAT_TYPES[x.t].s}` : x.t; }
   return `<div class="item"><div class="main small"><b>${qLabel(x.q)}</b> · ${esc(who)} · ${esc(what)}</div>
     ${final ? "" : `<button type="button" class="icon-btn" data-act="stat-del" data-id="${esc(x.id)}" aria-label="Delete action">✕</button>`}</div>`;
 }
 
-// ---- buttons shown before a player is chosen (stat first, then player) ----
+// ---- stat first, then player ----
 const STAT_BTNS = [
-  ["P2", "2PT", "shot"], ["P3", "3PT", "shot"], ["FT", "FT", "shot"], ["PF", "FOUL", "foul"],
-  ["OREB", "OREB", ""], ["DREB", "DREB", ""], ["TOV", "TO", ""], ["STL", "STL", ""],
-  ["BLK", "BLK", ""], ["AST", "AST", ""]
+  ["P2", "2PT", "shot"], ["P3", "3PT", "shot"], ["FT", "FT", "shot"], ["PF", "FOUL", "foul"], ["TOV", "TO", ""],
+  ["OREB", "OREB", ""], ["DREB", "DREB", ""], ["AST", "AST", ""], ["STL", "STL", ""], ["BLK", "BLK", ""]
 ];
 const SHOT_TYPES = { P2: { M: "P2M", X: "P2X" }, P3: { M: "P3M", X: "P3X" }, FT: { M: "FTM", X: "FTX" } };
 const statBtnLabel = (k) => (STAT_BTNS.find((b) => b[0] === k) || [k, k])[1];
-const isPhone = () => window.matchMedia("(max-width:760px)").matches;
-function onCourtOf(st, players) {
-  const ids = new Set(players.map((m) => m.id));
-  return (st.onCourt || []).filter((id) => ids.has(id)).map(memberById).filter(Boolean).sort(byJersey);
-}
 
-function lineupPanel(st, c, players, final) {
-  const court = onCourtOf(st, players);
-  const courtIds = new Set(court.map((m) => m.id));
-  const bench = players.filter((m) => !courtIds.has(m.id));
-  const out = S.subOut && courtIds.has(S.subOut) ? memberById(S.subOut) : null;
-  const chip = (m, act) => {
-    const s = c.p[m.id], pf = s?.PF || 0;
-    return `<button type="button" class="pl ${out?.id === m.id ? "on" : ""} ${pf >= 5 ? "out" : ""}" data-act="${act}" data-id="${m.id}" ${final ? "disabled" : ""}>
-      <span class="num ${hasNum(m.number) ? "" : "none"}">${esc(jersey(m))}</span>
-      <span class="nm"><span class="full">${esc(fullName(m))}</span><span class="first">${esc(m.firstName || fullName(m))}</span></span>
-      <span class="ln">${s?.pts || 0} pts · <span class="${pf >= 4 ? "bad-text" : ""}">${pf} PF</span>${pf >= 5 ? ` <span class="badge bad">Out</span>` : ""}</span>
-      <span class="mini">${s?.pts || 0}p · <span class="${pf >= 4 ? "bad-text" : ""}">${pf}F</span></span></button>`;
-  };
-  const showBench = !isPhone() || S.showBench || court.length < 5 || !!out;
-  let html = `<div class="section-title spread" style="margin-top:0"><span>On court (${court.length}/5)</span>
-    ${isPhone() && court.length >= 5 && !out && !final ? `<button class="btn sm" data-act="lu-bench-toggle">${S.showBench ? "Hide bench" : "Subs ▾"}</button>` : ""}</div>`;
-  html += court.length ? `<div class="pl-list court">${court.map((m) => chip(m, "lu-court")).join("")}</div>`
-    : `<div class="card empty small">Tap 5 bench players to put them on court.</div>`;
-  if (out && !final) {
-    html += `<div class="notice spread" style="margin-top:8px"><span class="small">Sub out <b>#${esc(jersey(out))}</b>: tap a bench player</span>
-      <span class="row"><button class="btn sm" data-act="lu-out">To bench</button><button class="btn sm ghost" data-act="lu-cancel">Cancel</button></span></div>`;
-  }
-  if (showBench) {
-    html += `<div class="section-title">Bench (${bench.length})</div>`;
-    html += bench.length ? `<div class="pl-list">${bench.map((m) => chip(m, "lu-bench")).join("")}</div>` : `<div class="card empty small">Nobody on the bench.</div>`;
-    if (!final) html += `<button class="btn sm block" data-act="stats-players" style="margin-top:8px">Edit game players</button>`;
-  }
-  return html;
+// one selectable "unit" per player: our members (key = member id) or opponent jersey numbers (key = number)
+function sideUnits(side, st, e) {
+  if (side === "us") return statPlayers(st, e).map((m) => ({ key: m.id, big: jersey(m), name: m.firstName || fullName(m) }));
+  return oppNums(st).map((n) => ({ key: n, big: n, name: `#${n}` }));
 }
-
-// big player buttons for the current step (on-court first, bench folded away)
-function pickPlayers(st, players, act, exclude = null) {
-  const court = onCourtOf(st, players).filter((m) => m.id !== exclude);
-  const courtIds = new Set(court.map((m) => m.id));
-  const bench = players.filter((m) => !courtIds.has(m.id) && m.id !== exclude);
-  const btn = (m) => `<button type="button" class="act pbtn" data-act="${act}" data-id="${m.id}"><span class="pn">${esc(jersey(m))}</span><small>${esc(m.firstName || fullName(m))}</small></button>`;
-  if (!court.length) return `<div class="pgrid">${bench.map(btn).join("")}</div>`;
-  return `<div class="pgrid">${court.map(btn).join("")}</div>
-    ${bench.length ? `<details class="others"><summary>Bench (${bench.length})</summary><div class="pgrid" style="margin-top:8px">${bench.map(btn).join("")}</div></details>` : ""}`;
+const courtField = (side) => (side === "us" ? "onCourt" : "oppOnCourt");
+function courtKeys(side, st, units) {
+  const ok = new Set(units.map((u) => u.key));
+  return [...new Set(st[courtField(side)] || [])].filter((k) => ok.has(k));
 }
+const unitStats = (side, c, key) => (side === "us" ? c.p : c.op)[key];
 
-function flowPanel(e, st, players, final) {
-  if (final) return "";
-  const f = S.statFlow && S.statFlow.eid === e.id ? S.statFlow : null;
-  if (!f) {
-    return `<div class="small muted">Tap a stat, then the player.</div>
-      <div class="acts">${STAT_BTNS.map(([k, l, cls]) => `<button type="button" class="act ${cls === "shot" ? "shot" : cls}" data-act="flow-start" data-k="${k}">${l}</button>`).join("")}</div>`;
-  }
+function flowArea(side, ctx, units, court, byKey) {
+  if (ctx.final) return "";
+  const f = S.statFlow && S.statFlow.eid === ctx.e.id && S.statFlow.side === side ? S.statFlow : null;
+  if (!f) return `<div class="sacts">${STAT_BTNS.map(([k, l, cls]) => `<button type="button" class="act ${cls}" data-act="flow-start" data-side="${side}" data-k="${k}">${l}</button>`).join("")}</div>`;
   const label = statBtnLabel(f.k);
-  const head = (txt) => `<div class="flow-head"><b>${txt}</b><button type="button" class="btn sm" data-act="flow-cancel">Cancel</button></div>`;
+  const head = (t) => `<div class="flow-head"><b>${t}</b><button type="button" class="btn sm" data-act="flow-cancel" aria-label="Cancel">✕</button></div>`;
   if (f.step === "result") {
-    return `<div class="flow">${head(`${label} · result?`)}
-      <div class="acts two"><button type="button" class="act made big" data-act="flow-result" data-r="M">MADE</button><button type="button" class="act miss big" data-act="flow-result" data-r="X">MISSED</button></div></div>`;
+    return `<div class="flow">${head(label)}<div class="acts two">
+      <button type="button" class="act made big" data-act="flow-result" data-r="M">MADE</button>
+      <button type="button" class="act miss big" data-act="flow-result" data-r="X">MISSED</button></div></div>`;
   }
+  const pick = (act, exclude) => {
+    const btn = (u) => `<button type="button" class="act pbtn" data-act="${act}" data-key="${esc(u.key)}"><span class="pn">${esc(u.big)}</span><small>${esc(u.name)}</small></button>`;
+    const cu = court.filter((k) => k !== exclude).map((k) => byKey[k]);
+    const bu = units.filter((u) => !court.includes(u.key) && u.key !== exclude);
+    const noNum = side === "opp" && act === "flow-player" ? `<button type="button" class="act pbtn" data-act="${act}" data-key=""><span class="pn">?</span><small>No number</small></button>` : "";
+    if (!cu.length) return `<div class="pgrid">${bu.map(btn).join("")}${noNum}</div>`;
+    return `<div class="pgrid">${cu.map(btn).join("")}${noNum}</div>
+      ${bu.length ? `<details class="others"><summary>Bench (${bu.length})</summary><div class="pgrid" style="margin-top:6px">${bu.map(btn).join("")}</div></details>` : ""}`;
+  };
   if (f.step === "player") {
     const what = SHOT_TYPES[f.k] ? `${label} ${f.res === "M" ? "made" : "missed"}` : label;
-    return `<div class="flow">${head(`${what} · who?`)}${pickPlayers(st, players, "flow-player")}</div>`;
+    return `<div class="flow">${head(`${what} · who?`)}${pick("flow-player")}</div>`;
   }
   if (f.step === "assist") {
-    const scorer = memberById(f.scorer);
-    return `<div class="flow">${head(`Assist for #${esc(jersey(scorer))}?`)}${pickPlayers(st, players, "flow-assist", f.scorer)}
-      <button type="button" class="btn block" data-act="flow-cancel" style="margin-top:8px">No assist</button></div>`;
+    return `<div class="flow">${head(`Assist for #${esc(byKey[f.scorer]?.big || "?")}?`)}${pick("flow-assist", f.scorer)}
+      <button type="button" class="btn block" data-act="flow-cancel">No assist</button></div>`;
   }
   return "";
+}
+
+function sidePanel(side, ctx) {
+  const { e, st, c, q, final } = ctx;
+  const units = sideUnits(side, st, e);
+  const byKey = Object.fromEntries(units.map((u) => [u.key, u]));
+  const court = courtKeys(side, st, units);
+  const bench = units.filter((u) => !court.includes(u.key));
+  const home = (side === "us") === weAreHome(e);
+  const pts = side === "us" ? c.us : c.opp;
+  const tf = teamFouls(c, side, q);
+  const out = S.subOut && S.subOut.side === side && court.includes(S.subOut.key) ? S.subOut.key : null;
+  const benchOpen = !final && (!!(S.benchOpen || {})[side] || court.length < 5 || !!out);
+  const chip = (u, act) => {
+    const s = unitStats(side, c, u.key), pf = s?.PF || 0;
+    return `<button type="button" class="chip5 ${out === u.key ? "on" : ""} ${pf >= 5 ? "out" : ""}" data-act="${act}" data-side="${side}" data-key="${esc(u.key)}" ${final ? "disabled" : ""}>
+      <span class="cn">${esc(u.big)}</span><span class="cnm">${esc(u.name)}</span><span class="cst">${s?.pts || 0}p · <span class="${pf >= 4 ? "bad-text" : ""}">${pf}F</span></span></button>`;
+  };
+  let h = `<section class="side ${home ? "home" : "guest"}">
+    <div class="side-head"><div class="sh-name"><span class="badge ${home ? "accent" : "warn"}">${home ? "HOME" : "GUEST"}</span> <b>${esc(side === "us" ? ourName(e) : oppName(e))}</b></div>
+      <div class="sh-score"><span class="pts">${pts}</span><span class="tf ${tf >= 4 ? "pen" : ""}">Fouls ${tf}${tf >= 4 ? " · pen." : ""}</span></div></div>
+    <div class="spread"><span class="lbl">On court ${court.length}/5</span>
+      ${final || court.length < 5 || out ? "" : `<button type="button" class="btn sm" data-act="lu-bench-toggle" data-side="${side}">${benchOpen ? "Hide" : "Subs"}</button>`}</div>`;
+  h += court.length ? `<div class="g5">${court.map((k) => chip(byKey[k], "lu-court")).join("")}</div>`
+    : `<div class="hint">${units.length ? "Tap 5 bench players to put them on court." : side === "us" ? "No players: select the call-up." : "Add the opponent's jersey numbers."}</div>`;
+  if (out) {
+    h += `<div class="hint">#${esc(byKey[out].big)} out: tap a bench player.
+      <span class="row" style="margin-top:4px"><button type="button" class="btn sm" data-act="lu-out" data-side="${side}">To bench</button><button type="button" class="btn sm ghost" data-act="lu-cancel">Cancel</button></span></div>`;
+  }
+  if (benchOpen) {
+    h += `<span class="lbl">Bench ${bench.length}</span>`;
+    if (bench.length) h += `<div class="g5 bench">${bench.map((u) => chip(u, "lu-bench")).join("")}</div>`;
+    h += side === "us"
+      ? `<button type="button" class="btn sm block" data-act="stats-callup">Edit call-up</button>`
+      : `<button type="button" class="btn sm block" data-act="stats-oppnums">Opponent numbers</button>`;
+  }
+  h += flowArea(side, ctx, units, court, byKey);
+  return h + `</section>`;
 }
 
 function viewStatsScreen() {
@@ -2571,38 +2706,23 @@ function viewStatsScreen() {
   const c = computeStats(st);
   const q = st.q || 1;
   const final = st.status === "final";
-  const us = teamById(e.teamId)?.name || clubName();
-  const players = statPlayers(st);
-  const usF = teamFouls(c, "us", q), oppF = teamFouls(c, "opp", q);
   const maxQ = Math.max(4, q, ...Object.keys(c.q).map(Number));
-  const tf = (n) => `<div class="tf ${n >= 4 ? "pen" : ""}">Team fouls ${n}${n >= 4 ? " · penalty" : ""}</div>`;
+  const ctx = { e, st, c, q, final };
+  const sides = weAreHome(e) ? ["us", "opp"] : ["opp", "us"];
   const recent = [...c.log].reverse();
   return `
   <header class="st-top"><div class="wrap wide">
     <button class="btn sm" data-act="stats-close" aria-label="Back">‹<span class="back-txt"> Back</span></button>
-    <div class="scoreboard">
-      <div class="sb-team"><div class="nm">${esc(us)}</div><div class="pts">${c.us}</div>${tf(usF)}</div>
-      <div class="qsel">${Array.from({ length: maxQ }, (_, i) => i + 1).map((n) => `<button data-act="stats-q" data-q="${n}" class="${n === q ? "on" : ""}" ${final ? "disabled" : ""}>${qLabel(n)}</button>`).join("")}
-        ${final ? "" : `<button data-act="stats-q" data-q="${maxQ + 1}">+OT</button>`}</div>
-      <div class="sb-team"><div class="nm">${esc(e.opponent || "Opponent")}</div><div class="pts">${c.opp}</div>${tf(oppF)}</div>
-    </div>
+    <div class="qsel">${Array.from({ length: maxQ }, (_, i) => i + 1).map((n) => `<button data-act="stats-q" data-q="${n}" class="${n === q ? "on" : ""}" ${final ? "disabled" : ""}>${qLabel(n)}</button>`).join("")}
+      ${final ? "" : `<button data-act="stats-q" data-q="${maxQ + 1}">+OT</button>`}</div>
     <div class="sync">${S.statsPending ? "Saving…" : "Saved ✓"}</div>
   </div></header>
   <main><div class="wrap wide">${rulesBanner()}
-    ${final ? `<div class="notice ok spread" style="margin-top:4px"><span>Game finished. Reopen to correct the stats.</span><button class="btn sm" data-act="stats-reopen">Reopen</button></div>` : ""}
-    <div class="st-grid">
-      <div class="stack" style="gap:12px">
-        ${flowPanel(e, st, players, final)}
-        <div class="section-title" style="margin:6px 2px 0">Opponent · ${esc(e.opponent || "")}</div>
-        <div class="acts">${Object.entries(OPP_TYPES).map(([k, t]) => `<button type="button" class="act opp ${t.pts ? "" : "foul"}" data-act="stat-opp" data-t="${k}" ${final ? "disabled" : ""}>${t.l}<small>${t.s}</small></button>`).join("")}</div>
-        <div class="row">
-          ${final ? "" : `<button class="btn" data-act="stats-undo" ${c.log.length ? "" : "disabled"}>↶ Undo last</button>`}
-          <span style="flex:1"></span>
-          ${final ? "" : `<button class="btn primary" data-act="stats-finish">Finish game</button>`}
-        </div>
-      </div>
-      <div>${lineupPanel(st, c, players, final)}</div>
-    </div>
+    ${final ? `<div class="notice ok spread" style="margin-top:8px"><span>Game finished. Reopen to correct the stats.</span><button class="btn sm" data-act="stats-reopen">Reopen</button></div>` : ""}
+    <div class="duo">${sides.map((s) => sidePanel(s, ctx)).join("")}</div>
+    ${final ? "" : `<div class="row" style="margin-top:12px">
+      <button class="btn" data-act="stats-undo" ${c.log.length ? "" : "disabled"}>↶ Undo last</button>
+      <span style="flex:1"></span><button class="btn primary" data-act="stats-finish">Finish game</button></div>`}
     <div class="section-title">Last actions</div>
     ${recent.length ? `<div class="list plog">${recent.slice(0, 6).map((x) => statLogItem(e, x, final)).join("")}</div>
       ${recent.length > 6 ? `<details class="others"><summary>All actions (${recent.length})</summary><div class="list plog" style="margin-top:8px">${recent.slice(6).map((x) => statLogItem(e, x, final)).join("")}</div></details>` : ""}`
@@ -2622,40 +2742,36 @@ async function addStat(e, entry) {
 async function removeStat(e, entry) {
   await updateDoc(statsRef(e.id), { log: arrayRemove(entry), updatedAt: serverTimestamp(), updatedByName: S.me.name || "" });
 }
+async function setCourt(e, side, keys) {
+  await updateDoc(statsRef(e.id), { [courtField(side)]: keys, updatedAt: serverTimestamp(), updatedByName: S.me.name || "" });
+}
+const sideEntry = (side, key, t) => (side === "us" ? { side: "us", mid: key, t } : { side: "opp", num: key || null, t });
 
-function statPlayersModal(e) {
+function oppNumbersModal(e) {
   const st = statsFor(e.id);
   if (!st) return;
-  const selected = new Set(st.playerIds || []);
-  const team = rosterOf(e.teamId).sort(byJersey);
-  const others = S.members.filter((m) => roles(m).player && m.playerTeamId !== e.teamId).sort((a, b) => fullName(a).localeCompare(fullName(b)));
-  const row = (m) => `<label class="pick"><input type="checkbox" name="sp_${m.id}" ${selected.has(m.id) ? "checked" : ""}>
-    <span class="num ${hasNum(m.number) && m.playerTeamId === e.teamId ? "" : "none"}">${hasNum(m.number) && m.playerTeamId === e.teamId ? esc(m.number) : "–"}</span>
-    <span class="main"><span class="title">${esc(fullName(m))}</span><span class="small muted">${[m.pos1, m.pos2].filter(Boolean).join(" / ")}</span></span></label>`;
   openModal({
-    title: "Players in this game",
-    body: `<div class="list">${team.length ? team.map(row).join("") : `<div class="item muted">No players on this team.</div>`}</div>
-      ${others.length ? `<details class="others"><summary>Players from other teams (${others.length})</summary><div class="list" style="margin-top:8px">${others.map(row).join("")}</div></details>` : ""}
-      <p class="small muted" style="margin:0">Removing a player keeps the stats already recorded for them.</p>`,
+    title: `${oppName(e)} · jersey numbers`,
+    body: `<label class="f">Numbers<input type="text" name="nums" id="opp-nums" autocomplete="off" value="${esc(oppNums(st).join(", "))}" placeholder="4, 5, 7, 8, 10, 11, 12, 14"></label>
+      <p class="small muted" style="margin:0">Separate them with commas or spaces. Take them from the opponent's line-up in MVP or the scoresheet.</p>`,
     onSubmit: async (d) => {
-      const ids = S.members.filter((m) => d[`sp_${m.id}`]).map((m) => m.id);
-      if (!ids.length) throw new Error("Select at least one player.");
-      await updateDoc(statsRef(e.id), { playerIds: ids, updatedAt: serverTimestamp(), updatedByName: S.me.name || "" });
-      toast("Players updated");
+      const nums = [...new Set(String(d.nums || "").split(/[^0-9]+/).filter((x) => /^\d{1,2}$/.test(x)))].sort(numSort);
+      await updateDoc(statsRef(e.id), { oppNumbers: nums, oppOnCourt: (st.oppOnCourt || []).filter((k) => nums.includes(k)), updatedAt: serverTimestamp(), updatedByName: S.me.name || "" });
+      toast(`${nums.length} opponent numbers saved`);
     }
   });
+  setTimeout(() => $("#opp-nums")?.focus(), 50);
 }
 
 function finishStatsModal(e) {
   const st = statsFor(e.id);
   if (!st) return;
   const c = computeStats(st);
-  const us = teamById(e.teamId)?.name || clubName();
   const official = hasResult(e);
   const match = official && Number(e.scoreFor) === c.us && Number(e.scoreAgainst) === c.opp;
   openModal({
     title: "Finish game",
-    body: `<div class="notice">Stats score: <b>${esc(us)} ${c.us} – ${c.opp} ${esc(e.opponent || "")}</b></div>
+    body: `<div class="notice">Stats score: <b>${esc(ourName(e))} ${c.us} – ${c.opp} ${esc(oppName(e))}</b></div>
       ${official ? `<div class="notice ${match ? "ok" : "bad"}">Official result (MVP): <b>${esc(e.scoreFor)}–${esc(e.scoreAgainst)}</b>${match ? " · matches" : " · does not match"}</div>` : ""}
       <label class="check"><input type="checkbox" name="saveResult" ${official ? "" : "checked"}> Save ${c.us}–${c.opp} as the game result</label>
       <p class="small muted" style="margin:0">The official score is the one in MVP. If it differs, leave this unticked, enter the MVP score in <b>Result</b> and fix the actions log.</p>`,
@@ -2666,15 +2782,12 @@ function finishStatsModal(e) {
       if (d.saveResult) batch.update(doc(db, "events", e.id), { scoreFor: c.us, scoreAgainst: c.opp, resultBy: S.user.uid, resultByName: S.me.name || "", resultAt: serverTimestamp(), updatedAt: serverTimestamp() });
       await batch.commit();
       log(null, "Finished game stats", { label: `${eventTitle(e)} · ${e.date} · ${c.us}–${c.opp}` });
-      S.statsId = null; S.statFlow = null; S.subOut = null;
+      Object.assign(S, { statsId: null, statFlow: null, subOut: null });
       toast("Game finished");
     }
   });
 }
 
-async function setCourt(e, ids) {
-  await updateDoc(statsRef(e.id), { onCourt: ids, updatedAt: serverTimestamp(), updatedByName: S.me.name || "" });
-}
 Object.assign(ACTIONS, {
   "stats-open": async (el) => {
     const e = eventById(el.dataset.id);
@@ -2684,7 +2797,7 @@ Object.assign(ACTIONS, {
       const snap = await getDoc(ref);
       if (!snap.exists()) {
         try {
-          await setDoc(ref, { eventId: e.id, teamId: e.teamId, playerIds: defaultStatPlayers(e), onCourt: [], log: [], q: 1, status: "live",
+          await setDoc(ref, { eventId: e.id, teamId: e.teamId, playerIds: defaultStatPlayers(e), onCourt: [], oppNumbers: [], oppOnCourt: [], log: [], q: 1, status: "live",
             createdBy: S.user.uid, createdByName: S.me.name || "", createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
         } catch (err) {
           if (err.code === "permission-denied") throw new Error("Firebase blocked creating the stats (gameStats). The gameStats rule is not active yet: check Firestore → Rules.");
@@ -2693,66 +2806,70 @@ Object.assign(ACTIONS, {
         log(null, "Started game stats", { label: `${eventTitle(e)} · ${e.date}` });
       }
     }
-    Object.assign(S, { tab: "calendar", eventId: e.id, statsId: e.id, statFlow: null, subOut: null, showBench: false });
+    Object.assign(S, { tab: "calendar", eventId: e.id, statsId: e.id, statFlow: null, subOut: null, benchOpen: {} });
     render(); window.scrollTo(0, 0);
   },
   "stats-close": () => { Object.assign(S, { statsId: null, statFlow: null, subOut: null }); render(); window.scrollTo(0, 0); },
 
-  // stat → (made/missed) → player → (assist)
+  // stat → (made/missed) → player → (assist), per side
   "flow-start": (el) => {
     const k = el.dataset.k;
-    S.statFlow = { eid: S.statsId, k, step: SHOT_TYPES[k] ? "result" : "player", res: null, scorer: null };
+    S.statFlow = { eid: S.statsId, side: el.dataset.side, k, step: SHOT_TYPES[k] ? "result" : "player", res: null, scorer: null };
     S.subOut = null; render();
   },
   "flow-result": (el) => { if (!S.statFlow) return; S.statFlow = { ...S.statFlow, res: el.dataset.r, step: "player" }; render(); },
   "flow-cancel": () => { S.statFlow = null; render(); },
   "flow-player": async (el) => {
-    const f = S.statFlow, e = eventById(S.statsId);
-    if (!f || !e || !statsFor(e.id)) return;
-    const mid = el.dataset.id;
+    const f = S.statFlow, e = eventById(S.statsId), st = e && statsFor(e.id);
+    if (!f || !st) return;
+    const key = el.dataset.key;
     const t = SHOT_TYPES[f.k] ? SHOT_TYPES[f.k][f.res] : f.k;
-    S.statFlow = f.res === "M" && (f.k === "P2" || f.k === "P3") ? { ...f, step: "assist", scorer: mid } : null;
-    const before = computeStats(statsFor(e.id)).p[mid]?.PF || 0;
-    await addStat(e, { side: "us", mid, t });
-    if (t === "PF" && before + 1 === 5) toast(`${fullName(memberById(mid))} has 5 fouls`, "error");
+    S.statFlow = f.res === "M" && (f.k === "P2" || f.k === "P3") && key ? { ...f, step: "assist", scorer: key } : null;
+    const before = unitStats(f.side, computeStats(st), f.side === "us" ? key : key || "team")?.PF || 0;
+    await addStat(e, sideEntry(f.side, key, t));
+    if (t === "PF" && key && before + 1 === 5) {
+      const who = f.side === "us" ? fullName(memberById(key)) : `${oppName(e)} #${key}`;
+      toast(`${who} has 5 fouls`, "error");
+    }
   },
   "flow-assist": async (el) => {
-    const e = eventById(S.statsId);
+    const f = S.statFlow, e = eventById(S.statsId);
     S.statFlow = null;
-    if (!e) return;
-    await addStat(e, { side: "us", mid: el.dataset.id, t: "AST" });
-  },
-  "stat-opp": async (el) => {
-    const e = eventById(S.statsId);
-    if (!e) return;
-    S.statFlow = null;
-    await addStat(e, { side: "opp", t: el.dataset.t });
+    if (!f || !e || !el.dataset.key) { render(); return; }
+    await addStat(e, sideEntry(f.side, el.dataset.key, "AST"));
   },
 
-  // players on court & substitutions
-  "lu-court": (el) => { S.subOut = S.subOut === el.dataset.id ? null : el.dataset.id; render(); },
+  // players on court & substitutions, per side
+  "lu-court": (el) => {
+    const side = el.dataset.side, key = el.dataset.key;
+    S.subOut = S.subOut && S.subOut.side === side && S.subOut.key === key ? null : { side, key };
+    render();
+  },
   "lu-cancel": () => { S.subOut = null; render(); },
-  "lu-bench-toggle": () => { S.showBench = !S.showBench; render(); },
+  "lu-bench-toggle": (el) => { const s = el.dataset.side; S.benchOpen = { ...(S.benchOpen || {}), [s]: !(S.benchOpen || {})[s] }; render(); },
   "lu-bench": async (el) => {
     const e = eventById(S.statsId), st = e && statsFor(e.id);
     if (!st) return;
-    const court = onCourtOf(st, statPlayers(st)).map((m) => m.id);
-    const id = el.dataset.id;
-    if (S.subOut && court.includes(S.subOut)) {
-      const next = court.map((x) => (x === S.subOut ? id : x));
-      S.subOut = null; S.showBench = false;
-      await setCourt(e, next);
+    const side = el.dataset.side, key = el.dataset.key;
+    const court = courtKeys(side, st, sideUnits(side, st, e));
+    if (S.subOut && S.subOut.side === side && court.includes(S.subOut.key)) {
+      const next = court.map((x) => (x === S.subOut.key ? key : x));
+      S.subOut = null; S.benchOpen = { ...(S.benchOpen || {}), [side]: false };
+      await setCourt(e, side, next);
     } else if (court.length < 5) {
-      await setCourt(e, [...court, id]);
+      await setCourt(e, side, [...court, key]);
     } else toast("5 players on court. Tap the player going out first.", "error");
   },
-  "lu-out": async () => {
+  "lu-out": async (el) => {
     const e = eventById(S.statsId), st = e && statsFor(e.id);
-    if (!st || !S.subOut) return;
-    const next = onCourtOf(st, statPlayers(st)).map((m) => m.id).filter((x) => x !== S.subOut);
+    const side = el.dataset.side;
+    if (!st || !S.subOut || S.subOut.side !== side) return;
+    const next = courtKeys(side, st, sideUnits(side, st, e)).filter((x) => x !== S.subOut.key);
     S.subOut = null;
-    await setCourt(e, next);
+    await setCourt(e, side, next);
   },
+  "stats-callup": () => { const e = eventById(S.statsId); if (e) callUpModal(e); },
+  "stats-oppnums": () => { const e = eventById(S.statsId); if (e) oppNumbersModal(e); },
 
   "stats-undo": async () => {
     const e = eventById(S.statsId), st = e && statsFor(e.id);
@@ -2774,7 +2891,6 @@ Object.assign(ACTIONS, {
     S.statFlow = null;
     await updateDoc(statsRef(e.id), { q: Number(el.dataset.q), updatedAt: serverTimestamp() });
   },
-  "stats-players": () => statPlayersModal(eventById(S.statsId)),
   "stats-finish": () => finishStatsModal(eventById(S.statsId)),
   "stats-reopen": async () => {
     const e = eventById(S.statsId);
