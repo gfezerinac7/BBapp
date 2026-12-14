@@ -1,0 +1,35 @@
+// BBapp v-0.4 — reglas para las estadísticas de partido
+// Pega este bloque DENTRO de:  match /databases/{database}/documents { ... }
+// en Firebase → Firestore → Rules, junto a tus otros "match", y pulsa Publish.
+// No cambia nada de tus reglas actuales.
+
+    match /gameStats/{eventId} {
+      function gsUser() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+      function gsActive() {
+        return request.auth != null
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && gsUser().active == true;
+      }
+      function gsMember() { return get(/databases/$(database)/documents/members/$(gsUser().memberId)).data; }
+      function gsLinked() { return gsUser().get('memberId', null) != null && gsMember().uid == request.auth.uid; }
+      function gsAdmin() {
+        return gsActive() && (gsUser().get('isAdmin', false) == true
+          || (gsLinked() && gsMember().get('roles', {}).get('admin', false) == true));
+      }
+      function gsCoachOf(teamId) {
+        return gsActive() && gsLinked()
+          && gsMember().get('roles', {}).get('coach', false) == true
+          && teamId in gsMember().get('coachTeamIds', []);
+      }
+      function gsCanManage(teamId) { return gsAdmin() || gsCoachOf(teamId); }
+
+      // todos los miembros activos (jugadores, padres) pueden ver las estadísticas
+      allow read: if gsActive();
+      // solo admins y entrenadores del equipo pueden registrar
+      allow create: if gsCanManage(request.resource.data.teamId)
+        && request.resource.data.eventId == eventId;
+      allow update: if gsCanManage(resource.data.teamId)
+        && request.resource.data.teamId == resource.data.teamId
+        && request.resource.data.eventId == eventId;
+      allow delete: if gsAdmin();
+    }
