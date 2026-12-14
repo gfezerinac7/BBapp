@@ -2593,8 +2593,8 @@ function finishStatsModal(e) {
       const batch = writeBatch(db);
       batch.update(statsRef(e.id), { status: "final", finishedAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedByName: S.me.name || "" });
       if (d.saveResult) batch.update(doc(db, "events", e.id), { scoreFor: c.us, scoreAgainst: c.opp, resultBy: S.user.uid, resultByName: S.me.name || "", resultAt: serverTimestamp(), updatedAt: serverTimestamp() });
-      log(batch, "Finished game stats", { label: `${eventTitle(e)} · ${e.date} · ${c.us}–${c.opp}` });
       await batch.commit();
+      log(null, "Finished game stats", { label: `${eventTitle(e)} · ${e.date} · ${c.us}–${c.opp}` });
       S.statsId = null; S.statSel = null; S.statAssist = null;
       toast("Game finished");
     }
@@ -2609,11 +2609,14 @@ Object.assign(ACTIONS, {
       const ref = statsRef(e.id);
       const snap = await getDoc(ref);
       if (!snap.exists()) {
-        const batch = writeBatch(db);
-        batch.set(ref, { eventId: e.id, teamId: e.teamId, playerIds: defaultStatPlayers(e), log: [], q: 1, status: "live",
-          createdBy: S.user.uid, createdByName: S.me.name || "", createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
-        log(batch, "Started game stats", { label: `${eventTitle(e)} · ${e.date}` });
-        await batch.commit();
+        try {
+          await setDoc(ref, { eventId: e.id, teamId: e.teamId, playerIds: defaultStatPlayers(e), log: [], q: 1, status: "live",
+            createdBy: S.user.uid, createdByName: S.me.name || "", createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+        } catch (err) {
+          if (err.code === "permission-denied") throw new Error("Firebase blocked creating the stats (gameStats). The gameStats rule is not active yet: check Firestore → Rules.");
+          throw err;
+        }
+        log(null, "Started game stats", { label: `${eventTitle(e)} · ${e.date}` });
       }
     }
     Object.assign(S, { tab: "calendar", eventId: e.id, statsId: e.id, statSel: null, statAssist: null });
